@@ -19,7 +19,12 @@ declare global {
 
 if (process.env.NODE_ENV === "development") {
   if (!global._mongoClientPromise) {
-    global._mongoClientPromise = new MongoClient(uri, options).connect();
+    global._mongoClientPromise = new MongoClient(uri, options)
+      .connect()
+      .catch((err) => {
+        global._mongoClientPromise = undefined;
+        throw err;
+      });
   }
   clientPromise = global._mongoClientPromise;
 } else {

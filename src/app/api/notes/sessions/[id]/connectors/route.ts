@@ -1,6 +1,15 @@
 import { NextResponse } from "next/server";
 import { auth } from "@/auth";
 import { addConnectorToSession, deleteConnectorFromSession } from "@/lib/notes";
+import { NoteConflictError, NoteInputError } from "@/lib/notesValidation";
+
+function handleRouteError(error: unknown, fallbackMessage: string) {
+  if (error instanceof NoteInputError || error instanceof NoteConflictError) {
+    return NextResponse.json({ error: error.message }, { status: error.status });
+  }
+  console.error(fallbackMessage, error);
+  return NextResponse.json({ error: fallbackMessage }, { status: 500 });
+}
 
 export async function POST(
   req: Request,
@@ -13,8 +22,17 @@ export async function POST(
     }
 
     const { id: sessionId } = await params;
-    const body = await req.json();
-    const { fromNodeId, toNodeId, label, color } = body;
+    const body = await req.json().catch(() => null);
+    if (!body || typeof body !== "object" || Array.isArray(body)) {
+      return NextResponse.json({ error: "Invalid JSON body." }, { status: 400 });
+    }
+
+    const { fromNodeId, toNodeId, label, color } = body as {
+      fromNodeId?: string;
+      toNodeId?: string;
+      label?: string;
+      color?: string;
+    };
 
     if (!fromNodeId || !toNodeId) {
       return NextResponse.json({ error: "fromNodeId and toNodeId are required" }, { status: 400 });
@@ -33,8 +51,7 @@ export async function POST(
 
     return NextResponse.json({ session: updatedSession }, { status: 201 });
   } catch (error) {
-    console.error("POST /api/notes/sessions/[id]/connectors error:", error);
-    return NextResponse.json({ error: "Failed to add connector" }, { status: 500 });
+    return handleRouteError(error, "Failed to add connector");
   }
 }
 
@@ -64,7 +81,6 @@ export async function DELETE(
 
     return NextResponse.json({ session: updatedSession });
   } catch (error) {
-    console.error("DELETE /api/notes/sessions/[id]/connectors error:", error);
-    return NextResponse.json({ error: "Failed to delete connector" }, { status: 500 });
+    return handleRouteError(error, "Failed to delete connector");
   }
 }

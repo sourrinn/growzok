@@ -38,6 +38,7 @@ export default function CommandPalette() {
   );
 
   const pages = [
+    { name: "Notes Workspace", href: "/notes", icon: "📝" },
     { name: "Habits Workspace", href: "/habits", icon: "⚡" },
     { name: "Reports & Analytics", href: "/reports", icon: "📊" },
     { name: "Protocols Hub", href: "/protocols", icon: "◈" },

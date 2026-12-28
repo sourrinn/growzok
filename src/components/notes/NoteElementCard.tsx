@@ -18,6 +18,9 @@ interface NoteElementCardProps {
   isAnyConnecting: boolean;
   isAlreadyLinkedToSource: boolean;
   isHighlighted?: boolean;
+  dropState?: "none" | "valid" | "already-linked";
+  enableWholeCardLink?: boolean;
+  onWholeCardLink?: () => void;
   showDragHandle?: boolean;
   isDragging?: boolean;
   onDragHandlePointerDown?: (e: React.PointerEvent<HTMLButtonElement>) => void;
@@ -43,6 +46,9 @@ export default function NoteElementCard({
   isAnyConnecting,
   isAlreadyLinkedToSource,
   isHighlighted = false,
+  dropState = "none",
+  enableWholeCardLink = false,
+  onWholeCardLink,
   showDragHandle = false,
   isDragging = false,
   onDragHandlePointerDown,
@@ -102,20 +108,84 @@ export default function NoteElementCard({
 
   const safeImageUrl = node.mediaUrl && isValidHttpUrl(node.mediaUrl) ? node.mediaUrl : "";
 
+  const isWholeCardLinkActive = Boolean(
+    enableWholeCardLink &&
+      onWholeCardLink &&
+      isAnyConnecting &&
+      !isConnectingSource &&
+      !isAlreadyLinkedToSource &&
+      !editing &&
+      !confirmDelete
+  );
+
+  const isDimmedTarget = Boolean(
+    isAnyConnecting && !isConnectingSource && isAlreadyLinkedToSource && dropState === "none"
+  );
+
+  const ringClass =
+    dropState === "valid"
+      ? "ring-2 ring-[#406852] border-[#406852] dark:ring-[#a3b899] dark:border-[#a3b899] shadow-lg"
+      : dropState === "already-linked"
+      ? "ring-2 ring-dashed ring-amber-500/80 border-amber-500/70 opacity-85"
+      : isConnectingSource
+      ? "ring-2 ring-[#406852] border-[#406852] shadow-md"
+      : isWholeCardLinkActive
+      ? "ring-2 ring-[#406852]/50 hover:ring-[#406852] border-[#406852]/60 cursor-pointer dark:ring-[#a3b899]/40 dark:hover:ring-[#a3b899]"
+      : isHighlighted
+      ? "ring-2 ring-[#406852] dark:ring-[#a3b899] shadow-lg"
+      : isDimmedTarget
+      ? "opacity-70"
+      : "";
+
+  const handleCardClick = (e: React.MouseEvent<HTMLDivElement>) => {
+    if (!isWholeCardLinkActive) return;
+    const target = e.target as HTMLElement;
+    if (target.closest("button, input, textarea, a, label")) return;
+    onWholeCardLink?.();
+  };
+
+  const handleCardKeyDown = (e: React.KeyboardEvent<HTMLDivElement>) => {
+    if (!isWholeCardLinkActive) return;
+    if (e.target !== e.currentTarget) return;
+    if (e.key === "Enter" || e.key === " ") {
+      e.preventDefault();
+      onWholeCardLink?.();
+    }
+  };
+
   return (
     <div
       ref={cardRef}
       data-node-id={node.id}
-      className={`group relative flex flex-col justify-between rounded-2xl border p-3.5 sm:p-4 shadow-xs transition-shadow ${
+      onClick={handleCardClick}
+      onKeyDown={handleCardKeyDown}
+      role={isWholeCardLinkActive ? "button" : undefined}
+      tabIndex={isWholeCardLinkActive ? 0 : undefined}
+      aria-label={
+        isWholeCardLinkActive ? `Link to ${getNodeSnippet(node)}` : undefined
+      }
+      className={`group relative flex flex-col justify-between rounded-2xl border p-3.5 sm:p-4 shadow-xs transition-all ${
         catConfig.cardBg
-      } ${catConfig.cardBorder} ${
-        isConnectingSource
-          ? "ring-2 ring-[#406852] border-[#406852] shadow-md"
-          : isHighlighted
-          ? "ring-2 ring-[#406852] dark:ring-[#a3b899] shadow-lg"
-          : ""
-      } ${isDragging ? "shadow-2xl opacity-95" : ""}`}
+      } ${catConfig.cardBorder} ${ringClass} ${isDragging ? "shadow-2xl opacity-95" : ""}`}
     >
+      {/* Floating drop-target pill during drag-to-connect */}
+      {dropState === "valid" && (
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute -top-3 left-1/2 -translate-x-1/2 z-30 rounded-full bg-[#406852] px-2.5 py-0.5 text-[10px] font-bold text-white shadow-sm whitespace-nowrap"
+        >
+          Drop to link
+        </div>
+      )}
+      {dropState === "already-linked" && (
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute -top-3 left-1/2 -translate-x-1/2 z-30 rounded-full bg-amber-600 px-2.5 py-0.5 text-[10px] font-bold text-white shadow-sm whitespace-nowrap"
+        >
+          Already linked
+        </div>
+      )}
+
       <div className="space-y-2.5">
         {/* Card Header: drag handle + category badge + primary actions */}
         <div className="flex items-start justify-between gap-2">
@@ -125,8 +195,8 @@ export default function NoteElementCard({
                 type="button"
                 onPointerDown={onDragHandlePointerDown}
                 style={{ touchAction: "none" }}
-                title="Drag to reposition"
-                aria-label={`Drag ${getNodeSnippet(node)}`}
+                title="Drag to move card"
+                aria-label={`Move ${getNodeSnippet(node)}`}
                 className="flex h-7 w-6 shrink-0 cursor-grab active:cursor-grabbing items-center justify-center rounded-md text-[#737970] hover:bg-black/10 hover:text-[#232f26] dark:text-[#a1a1aa] dark:hover:bg-white/10 dark:hover:text-white"
               >
                 <svg viewBox="0 0 16 16" fill="currentColor" className="h-3.5 w-3.5">
@@ -147,7 +217,7 @@ export default function NoteElementCard({
             </span>
           </div>
 
-          {/* Primary Connect / Link Here control (clear & impossible to mis-tap) */}
+          {/* Primary Connect / Link Here control (always available for clicks & keyboard) */}
           <div className="flex items-center gap-1 shrink-0">
             {isConnectingSource ? (
               <button
@@ -175,7 +245,7 @@ export default function NoteElementCard({
               <button
                 type="button"
                 onClick={onStartConnect}
-                title="Connect smoothly to another element"
+                title="Click to connect, or drag any edge dot onto another card"
                 className="flex items-center gap-1 rounded-lg border border-[#e5e1d7] bg-white/70 px-2 py-1 text-[11px] font-semibold text-[#232f26] hover:border-[#406852] hover:text-[#406852] dark:border-[#3f3f46] dark:bg-[#27272a]/80 dark:text-[#f4f4f5] dark:hover:border-[#a3b899] dark:hover:text-[#a3b899] min-h-[32px] lg:min-h-[26px]"
               >
                 <span aria-hidden="true">🔗</span>
@@ -184,6 +254,13 @@ export default function NoteElementCard({
             )}
           </div>
         </div>
+
+        {/* Mobile List Mode whole-card tap cue */}
+        {isWholeCardLinkActive && (
+          <div className="rounded-lg bg-[#406852]/10 px-2.5 py-1 text-[10px] font-bold text-[#406852] dark:bg-[#a3b899]/15 dark:text-[#a3b899]">
+            Tap anywhere on this card to link
+          </div>
+        )}
 
         {/* Body OR Inline Editor */}
         {editing ? (

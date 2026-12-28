@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import AppShell from "@/components/AppShell";
 import NotesSessionsSidebar from "@/components/NotesSessionsSidebar";
 import SessionsDrawer from "@/components/notes/SessionsDrawer";
@@ -121,12 +121,30 @@ export function NotesClient({ userLabel }: NotesClientProps) {
     });
   };
 
+  const inFlightLinksRef = useRef<Set<string>>(new Set());
+
+  const handleConnectPair = useCallback(
+    async (fromNodeId: string, toNodeId: string): Promise<boolean> => {
+      if (!fromNodeId || !toNodeId || fromNodeId === toNodeId) return false;
+      const pairKey = fromNodeId < toNodeId ? `${fromNodeId}:${toNodeId}` : `${toNodeId}:${fromNodeId}`;
+      if (inFlightLinksRef.current.has(pairKey)) return false;
+
+      inFlightLinksRef.current.add(pairKey);
+      try {
+        return await addConnector(fromNodeId, toNodeId);
+      } finally {
+        inFlightLinksRef.current.delete(pairKey);
+      }
+    },
+    [addConnector]
+  );
+
   const handleCompleteConnect = async (toNodeId: string) => {
     if (!connectingFromId || connectingFromId === toNodeId) {
       setConnectingFromId(null);
       return;
     }
-    const ok = await addConnector(connectingFromId, toNodeId);
+    const ok = await handleConnectPair(connectingFromId, toNodeId);
     if (ok) {
       setConnectingFromId(null);
     }
@@ -457,6 +475,7 @@ export function NotesClient({ userLabel }: NotesClientProps) {
                 onStartConnect={setConnectingFromId}
                 onCancelConnect={() => setConnectingFromId(null)}
                 onCompleteConnect={handleCompleteConnect}
+                onConnectPair={handleConnectPair}
                 onDisconnect={handleDisconnect}
                 onJumpToNode={handleJumpToNode}
                 onToggleComplete={(nodeId, nextVal) => updateNode(nodeId, { isCompleted: nextVal })}

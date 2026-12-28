@@ -110,6 +110,8 @@ export default function NotesListFlow({
           isAnyConnecting={Boolean(connectingFromId)}
           isAlreadyLinkedToSource={linkedToSource.has(node.id)}
           isHighlighted={highlightedNodeId === node.id}
+          enableWholeCardLink
+          onWholeCardLink={() => onCompleteConnect(node.id)}
           showDragHandle={false}
           onStartConnect={() => onStartConnect(node.id)}
           onCancelConnect={onCancelConnect}

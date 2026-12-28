@@ -1,6 +1,15 @@
 import { NextResponse } from "next/server";
 import { auth } from "@/auth";
 import { deleteSession, getSession, updateSession } from "@/lib/notes";
+import { NoteConflictError, NoteInputError } from "@/lib/notesValidation";
+
+function handleRouteError(error: unknown, fallbackMessage: string) {
+  if (error instanceof NoteInputError || error instanceof NoteConflictError) {
+    return NextResponse.json({ error: error.message }, { status: error.status });
+  }
+  console.error(fallbackMessage, error);
+  return NextResponse.json({ error: fallbackMessage }, { status: 500 });
+}
 
 export async function GET(
   req: Request,
@@ -21,8 +30,7 @@ export async function GET(
 
     return NextResponse.json({ session: sessionData });
   } catch (error) {
-    console.error("GET /api/notes/sessions/[id] error:", error);
-    return NextResponse.json({ error: "Failed to fetch session" }, { status: 500 });
+    return handleRouteError(error, "Failed to fetch session");
   }
 }
 
@@ -37,8 +45,16 @@ export async function PATCH(
     }
 
     const { id } = await params;
-    const body = await req.json();
-    const { title, isPinned, status } = body;
+    const body = await req.json().catch(() => null);
+    if (!body || typeof body !== "object" || Array.isArray(body)) {
+      return NextResponse.json({ error: "Invalid JSON body." }, { status: 400 });
+    }
+
+    const { title, isPinned, status } = body as {
+      title?: string;
+      isPinned?: boolean;
+      status?: "active" | "archived";
+    };
 
     const updatedSession = await updateSession(session.user.id, id, {
       title,
@@ -52,8 +68,7 @@ export async function PATCH(
 
     return NextResponse.json({ session: updatedSession });
   } catch (error) {
-    console.error("PATCH /api/notes/sessions/[id] error:", error);
-    return NextResponse.json({ error: "Failed to update session" }, { status: 500 });
+    return handleRouteError(error, "Failed to update session");
   }
 }
 
@@ -76,7 +91,6 @@ export async function DELETE(
 
     return NextResponse.json({ success: true });
   } catch (error) {
-    console.error("DELETE /api/notes/sessions/[id] error:", error);
-    return NextResponse.json({ error: "Failed to delete session" }, { status: 500 });
+    return handleRouteError(error, "Failed to delete session");
   }
 }

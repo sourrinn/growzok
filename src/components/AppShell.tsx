@@ -11,13 +11,23 @@ import { useSession } from "next-auth/react";
 interface Props {
   userLabel?: string;
   secondarySidebar?: React.ReactNode;
+  /** Breakpoint where secondarySidebar docks beside the primary sidebar. Default "md" preserves AdminPortalView. */
+  secondarySidebarBreakpoint?: "md" | "lg";
+  /** Whether to include secondarySidebar inside the global mobile hamburger drawer. Default true preserves AdminPortalView. */
+  showSecondaryInMobileDrawer?: boolean;
   children: React.ReactNode;
 }
 
-export default function AppShell({ userLabel = "Workspace", secondarySidebar, children }: Props) {
+export default function AppShell({
+  userLabel = "Workspace",
+  secondarySidebar,
+  secondarySidebarBreakpoint = "md",
+  showSecondaryInMobileDrawer = true,
+  children,
+}: Props) {
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [isCollapsed, setIsCollapsed] = useState(false);
-  const { data: session } = useSession();
+  useSession();
 
   useEffect(() => {
     const saved = localStorage.getItem("growzok_sidebar_collapsed");
@@ -26,6 +36,21 @@ export default function AppShell({ userLabel = "Workspace", secondarySidebar, ch
     }
   }, []);
 
+  // Lock body scroll and support Escape key when mobile drawer is open
+  useEffect(() => {
+    if (!mobileMenuOpen) return;
+    const prevOverflow = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setMobileMenuOpen(false);
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => {
+      document.body.style.overflow = prevOverflow;
+      window.removeEventListener("keydown", onKeyDown);
+    };
+  }, [mobileMenuOpen]);
+
   const toggleCollapse = () => {
     setIsCollapsed((prev) => {
       const next = !prev;
@@ -33,6 +58,27 @@ export default function AppShell({ userLabel = "Workspace", secondarySidebar, ch
       return next;
     });
   };
+
+  const secondaryDockClass =
+    secondarySidebarBreakpoint === "lg"
+      ? `hidden lg:fixed lg:inset-y-0 lg:flex lg:flex-col z-20 transition-all duration-300 ${
+          isCollapsed ? "lg:left-16" : "lg:left-64"
+        }`
+      : `hidden md:fixed md:inset-y-0 md:flex md:flex-col z-20 transition-all duration-300 ${
+          isCollapsed ? "md:left-16" : "md:left-64"
+        }`;
+
+  const mainPaddingClass = secondarySidebar
+    ? secondarySidebarBreakpoint === "lg"
+      ? isCollapsed
+        ? "md:pl-16 lg:pl-[19rem]" // md: primary only; lg: 4rem + 15rem (w-60)
+        : "md:pl-64 lg:pl-[31rem]" // md: primary only; lg: 16rem + 15rem (w-60)
+      : isCollapsed
+        ? "md:pl-[19rem]" // 4rem (w-16) + 15rem (w-60)
+        : "md:pl-[31rem]" // 16rem (w-64) + 15rem (w-60)
+    : isCollapsed
+      ? "md:pl-16"
+      : "md:pl-64";
 
   return (
     <div className="min-h-screen bg-[#fbf9f5]/50 dark:bg-[#09090b]">
@@ -51,11 +97,7 @@ export default function AppShell({ userLabel = "Workspace", secondarySidebar, ch
 
       {/* Secondary Fixed Sub-Sidebar (Attached to the right of primary sidebar) */}
       {secondarySidebar && (
-        <div
-          className={`hidden md:fixed md:inset-y-0 md:flex md:flex-col z-20 transition-all duration-300 ${
-            isCollapsed ? "md:left-16" : "md:left-64"
-          }`}
-        >
+        <div className={secondaryDockClass}>
           {secondarySidebar}
         </div>
       )}
@@ -65,7 +107,7 @@ export default function AppShell({ userLabel = "Workspace", secondarySidebar, ch
         {/* Left: Menu Toggle Button (Icon-Only Hamburger) */}
         <button
           onClick={() => setMobileMenuOpen((prev) => !prev)}
-          className="flex h-9 w-9 items-center justify-center rounded-xl border border-[#e5e1d7] bg-white text-[#232f26] dark:border-[#27272a] dark:bg-[#18181b] dark:text-[#f4f4f5] shadow-xs active:scale-95 transition-all shrink-0"
+          className="flex h-10 w-10 items-center justify-center rounded-xl border border-[#e5e1d7] bg-white text-[#232f26] dark:border-[#27272a] dark:bg-[#18181b] dark:text-[#f4f4f5] shadow-xs active:scale-95 transition-all shrink-0"
           aria-label="Toggle menu"
         >
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" className="h-5 w-5">
@@ -87,7 +129,7 @@ export default function AppShell({ userLabel = "Workspace", secondarySidebar, ch
         {/* Right: Profile Account Tab (Light theme, Profile SVG symbol, No text) */}
         <Link
           href="/account"
-          className="flex h-9 w-9 items-center justify-center rounded-xl border border-[#e5e1d7] bg-white text-[#232f26] dark:border-[#27272a] dark:bg-[#18181b] dark:text-[#f4f4f5] shadow-xs active:scale-95 transition-all shrink-0"
+          className="flex h-10 w-10 items-center justify-center rounded-xl border border-[#e5e1d7] bg-white text-[#232f26] dark:border-[#27272a] dark:bg-[#18181b] dark:text-[#f4f4f5] shadow-xs active:scale-95 transition-all shrink-0"
           aria-label="Profile Account Settings"
         >
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className="h-5 w-5">
@@ -99,7 +141,7 @@ export default function AppShell({ userLabel = "Workspace", secondarySidebar, ch
 
       {/* Mobile Menu Slide-Over Drawer with backdrop */}
       {mobileMenuOpen && (
-        <div className="fixed inset-0 z-50 md:hidden">
+        <div className="fixed inset-0 z-50 md:hidden" role="dialog" aria-modal="true" aria-label="Navigation Menu">
           {/* Semi-transparent backdrop — tap to close */}
           <div
             className="absolute inset-0 bg-black/40 backdrop-blur-sm transition-opacity"
@@ -117,7 +159,7 @@ export default function AppShell({ userLabel = "Workspace", secondarySidebar, ch
             </div>
             <div className="flex-1 overflow-y-auto space-y-4 p-3">
               <AppSidebar userLabel={userLabel} isCollapsed={false} />
-              {secondarySidebar && (
+              {secondarySidebar && showSecondaryInMobileDrawer && (
                 <div className="border-t border-[#e5e1d7] dark:border-[#27272a] pt-4">
                   {secondarySidebar}
                 </div>
@@ -128,18 +170,8 @@ export default function AppShell({ userLabel = "Workspace", secondarySidebar, ch
       )}
 
       {/* Main Content Area (Dynamic padding matching primary + secondary sidebar states) */}
-      <div
-        className={`transition-all duration-300 ${
-          secondarySidebar
-            ? isCollapsed
-              ? "md:pl-[19rem]" // 4rem (w-16) + 15rem (w-60)
-              : "md:pl-[31rem]" // 16rem (w-64) + 15rem (w-60)
-            : isCollapsed
-              ? "md:pl-16"
-              : "md:pl-64"
-        }`}
-      >
-        <main className="mx-auto max-w-7xl px-4 py-5 sm:py-8 pb-20 sm:pb-8 sm:px-6 lg:px-8">
+      <div className={`transition-all duration-300 ${mainPaddingClass}`}>
+        <main className="mx-auto max-w-7xl px-4 py-5 sm:py-8 pb-[calc(5.5rem+env(safe-area-inset-bottom))] md:pb-8 sm:px-6 lg:px-8">
           {children}
         </main>
       </div>

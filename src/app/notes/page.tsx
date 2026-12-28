@@ -1,7 +1,6 @@
 import { Suspense } from "react";
 import { redirect } from "next/navigation";
 import { auth } from "@/auth";
-import AppShell from "@/components/AppShell";
 import { NotesClient } from "./NotesClient";
 import { HorseLoader } from "@/components/HorseLoader";
 
